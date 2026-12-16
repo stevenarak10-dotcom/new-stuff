@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IMPOSSIBLE // Neon Survival</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #050611;
+      color: #edf5ff;
+      font-family: "Courier New", monospace;
+      user-select: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      image-rendering: pixelated;
+      cursor: crosshair;
+    }
+    #hud {
+      position: fixed;
+      inset: 18px 22px auto 22px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      pointer-events: none;
+      text-shadow: 0 0 12px #39d9ff;
+    }
+    #score { font-size: clamp(18px, 2vw, 30px); font-weight: 900; }
+    #threat { text-align: right; color: #ff5e91; font-size: 12px; letter-spacing: 2px; }
+    #bar {
+      position: fixed;
+      left: 22px;
+      right: 22px;
+      bottom: 18px;
+      height: 5px;
+      background: #1a1c31;
+      pointer-events: none;
+    }
+    #barFill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, #39d9ff, #ff5e91);
+      box-shadow: 0 0 16px #ff5e91;
+      transform-origin: left;
+    }
+    #overlay {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(4, 5, 14, 0.72);
+      backdrop-filter: blur(4px);
+      transition: opacity 180ms;
+    }
+    #overlay.hidden { opacity: 0; pointer-events: none; }
+    .card {
+      width: min(580px, calc(100vw - 40px));
+      border: 1px solid #56dbff;
+      padding: 38px;
+      background: rgba(8, 11, 31, 0.94);
+      box-shadow: 0 0 50px rgba(58, 217, 255, 0.18), inset 0 0 30px rgba(255, 94, 145, 0.04);
+      text-align: center;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(34px, 7vw, 72px);
+      line-height: 0.9;
+      letter-spacing: -5px;
+      color: #fff;
+      text-shadow: 4px 4px 0 #ff3d80, -3px -2px 0 #31d8ff;
+    }
+    .tag { color: #ff769e; letter-spacing: 7px; font-size: 12px; }
+    p { color: #aeb9d4; line-height: 1.7; }
+    button {
+      margin-top: 12px;
+      border: 1px solid #70e0ff;
+      background: #10182b;
+      color: #fff;
+      padding: 14px 24px;
+      font: 900 14px "Courier New", monospace;
+      letter-spacing: 3px;
+      cursor: pointer;
+      box-shadow: 6px 6px 0 #ff3d80;
+    }
+    button:hover { background: #19284a; transform: translate(-1px, -1px); }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div id="score">00.00</div>
+    <div id="threat">VOID STATE<br><span id="level">PATTERN 01</span></div>
+  </div>
+  <div id="bar"><div id="barFill"></div></div>
+  <div id="overlay">
+    <div class="card">
+      <div class="tag">NO EXIT PROTOCOL</div>
+      <h1 id="title">IMPOSSIBLE</h1>
+      <p id="message">Move with WASD or arrow keys.<br>Hold the mouse to fire. You cannot win.</p>
+      <button id="start">BEGIN SURVIVAL</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const overlay = document.getElementById("overlay");
+    const title = document.getElementById("title");
+    const message = document.getElementById("message");
+    const start = document.getElementById("start");
+    const score = document.getElementById("score");
+    const level = document.getElementById("level");
+    const barFill = document.getElementById("barFill");
+
+    let W = 0, H = 0, dpr = 1;
+    function resize() {
+      dpr = Math.min(devicePixelRatio || 1, 2);
+      W = innerWidth;
+      H = innerHeight;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    addEventListener("resize", resize);
+    resize();
+
+    const keys = new Set();
+    let mouse = { x: W / 2, y: H / 2, down: false };
+    addEventListener("keydown", e => {
+      keys.add(e.key.toLowerCase());
+      if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key)) e.preventDefault();
+    });
+    addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+    canvas.addEventListener("mousemove", e => { mouse.x = e.clientX; mouse.y = e.clientY; });
+    canvas.addEventListener("mousedown", () => mouse.down = true);
+    addEventListener("mouseup", () => mouse.down = false);
+    canvas.addEventListener("touchmove", e => {
+      const t = e.touches[0];
+      mouse.x = t.clientX; mouse.y = t.clientY; mouse.down = true;
+    }, { passive: true });
+    canvas.addEventListener("touchstart", e => {
+      const t = e.touches[0];
+      mouse.x = t.clientX; mouse.y = t.clientY; mouse.down = true;
+    }, { passive: true });
+    addEventListener("touchend", () => mouse.down = false);
+
+    let player, enemies, bullets, particles, rings, running, elapsed, shootTimer;
+    function reset() {
+      player = { x: W * 0.5, y: H * 0.68, r: 8, vx: 0, vy: 0 };
+      enemies = [];
+      bullets = [];
+      particles = [];
+      rings = [];
+      elapsed = 0;
+      shootTimer = 0;
+      running = true;
+      for (let i = 0; i < 5; i++) rings.push({ angle: i * Math.PI * 2 / 5, radius: 155 });
+      overlay.classList.add("hidden");
+    }
+
+    function spawnEnemy() {
+      const side = Math.floor(Math.random() * 4);
+      let x, y;
+      if (side === 0) { x = -25; y = Math.random() * H; }
+      if (side === 1) { x = W + 25; y = Math.random() * H; }
+      if (side === 2) { x = Math.random() * W; y = -25; }
+      if (side === 3) { x = Math.random() * W; y = H + 25; }
+      enemies.push({ x, y, r: 9 + Math.random() * 8, speed: 55 + elapsed * 1.5, hp: 3, phase: Math.random() * 6.28 });
+    }
+
+    function burst(x, y, color, count = 12) {
+      for (let i = 0; i < count; i++) {
+        const a = Math.random() * Math.PI * 2, s = 30 + Math.random() * 180;
+        particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.5 + Math.random(), color });
+      }
+    }
+
+    function die() {
+      running = false;
+      burst(player.x, player.y, "#ff5e91", 50);
+      title.textContent = "CONSUMED";
+      message.innerHTML = `You lasted <strong>${elapsed.toFixed(2)} seconds</strong>.<br>The outcome was always the same.`;
+      start.textContent = "TRY AGAIN";
+      setTimeout(() => overlay.classList.remove("hidden"), 500);
+    }
+
+    start.addEventListener("click", reset);
+
+    let last = performance.now();
+    function update(now) {
+      const dt = Math.min((now - last) / 1000, 0.033);
+      last = now;
+      if (running) {
+        elapsed += dt;
+        const left = keys.has("a") || keys.has("arrowleft");
+        const right = keys.has("d") || keys.has("arrowright");
+        const up = keys.has("w") || keys.has("arrowup");
+        const down = keys.has("s") || keys.has("arrowdown");
+        let dx = (right ? 1 : 0) - (left ? 1 : 0);
+        let dy = (down ? 1 : 0) - (up ? 1 : 0);
+        const len = Math.hypot(dx, dy) || 1;
+        dx /= len; dy /= len;
+        player.vx += dx * 720 * dt;
+        player.vy += dy * 720 * dt;
+        player.vx *= Math.pow(0.002, dt);
+        player.vy *= Math.pow(0.002, dt);
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+        player.x = Math.max(18, Math.min(W - 18, player.x));
+        player.y = Math.max(18, Math.min(H - 18, player.y));
+
+        shootTimer -= dt;
+        if (mouse.down && shootTimer <= 0) {
+          const a = Math.atan2(mouse.y - player.y, mouse.x - player.x);
+          bullets.push({ x: player.x + Math.cos(a) * 14, y: player.y + Math.sin(a) * 14, vx: Math.cos(a) * 580, vy: Math.sin(a) * 580, r: 3, life: 1.1 });
+          shootTimer = 0.1;
+        }
+
+        if (Math.random() < dt * (0.7 + elapsed * 0.045)) spawnEnemy();
+
+        const difficulty = 1 + elapsed * 0.08;
+        bullets.forEach(b => {
+          b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
+        });
+        bullets = bullets.filter(b => b.life > 0 && b.x > -30 && b.x < W + 30 && b.y > -30 && b.y < H + 30);
+
+        for (const e of enemies) {
+          let a = Math.atan2(player.y - e.y, player.x - e.x);
+          a += Math.sin(elapsed * 2 + e.phase) * 0.18;
+          e.x += Math.cos(a) * e.speed * difficulty * dt;
+          e.y += Math.sin(a) * e.speed * difficulty * dt;
+          e.phase += dt;
+        }
+
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          if (bullets[i].enemy) continue;
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            const b = bullets[i], e = enemies[j];
+            if (Math.hypot(b.x - e.x, b.y - e.y) < b.r + e.r) {
+              e.hp--;
+              bullets.splice(i, 1);
+              burst(e.x, e.y, "#75ddff", 4);
+              if (e.hp <= 0) {
+                burst(e.x, e.y, "#ff5e91", 14);
+                enemies.splice(j, 1);
+              }
+              break;
+            }
+          }
+        }
+
+        if (elapsed > 7) {
+          for (let i = 0; i < rings.length; i++) {
+            rings[i].angle += dt * (0.45 + i * 0.03);
+            const x = player.x + Math.cos(rings[i].angle) * rings[i].radius;
+            const y = player.y + Math.sin(rings[i].angle) * rings[i].radius;
+            if (Math.random() < 0.18) {
+              const a = Math.atan2(player.y - y, player.x - x);
+              bullets.push({ x, y, vx: Math.cos(a) * 190, vy: Math.sin(a) * 190, r: 5, life: 3, enemy: true });
+            }
+          }
+        }
+
+        if (enemies.some(e => Math.hypot(e.x - player.x, e.y - player.y) < e.r + player.r)) die();
+        for (const b of bullets) {
+          if (b.enemy && Math.hypot(b.x - player.x, b.y - player.y) < b.r + player.r) die();
+        }
+
+        particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.98; p.vy *= 0.98; p.life -= dt; });
+        particles = particles.filter(p => p.life > 0);
+
+        score.textContent = elapsed.toFixed(2).padStart(5, "0");
+        level.textContent = `PATTERN ${String(Math.min(99, Math.floor(elapsed / 8) + 1)).padStart(2, "0")}`;
+        barFill.style.transform = `scaleX(${Math.max(0.03, 1 - (elapsed % 8) / 8)})`;
+      } else {
+        particles.forEach(p => { p.x += p.vx * 0.016; p.y += p.vy * 0.016; p.life -= 0.016; });
+        particles = particles.filter(p => p.life > 0);
+      }
+    }
+
+    function draw() {
+      ctx.fillStyle = "#050611";
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = "rgba(71, 94, 150, 0.12)";
+      ctx.lineWidth = 1;
+      const grid = 44;
+      const ox = (elapsed * 8) % grid;
+      const oy = (elapsed * 4) % grid;
+      for (let x = -grid + ox; x < W + grid; x += grid) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+      }
+      for (let y = -grid + oy; y < H + grid; y += grid) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+      }
+
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+      }
+      ctx.globalAlpha = 1;
+
+      for (const b of bullets) {
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = b.enemy ? "#ff3d80" : "#55e2ff";
+        ctx.fillStyle = b.enemy ? "#ff3d80" : "#55e2ff";
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+
+      for (const e of enemies) {
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.rotate(e.phase);
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = "#ff416f";
+        ctx.fillStyle = "#ff416f";
+        ctx.strokeStyle = "#ffd1dc";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4;
+          const r = i % 2 ? e.r * 0.55 : e.r;
+          const x = Math.cos(a) * r, y = Math.sin(a) * r;
+          i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        }
+        ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+
+      if (player) {
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        ctx.rotate(Math.atan2(mouse.y - player.y, mouse.x - player.x));
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = "#52ddff";
+        ctx.fillStyle = "#dffaff";
+        ctx.beginPath();
+        ctx.moveTo(13, 0); ctx.lineTo(-8, 7); ctx.lineTo(-5, 0); ctx.lineTo(-8, -7); ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function loop(now) {
+      update(now);
+      draw();
+      requestAnimationFrame(loop);
+    }
+    player = { x: W * 0.5, y: H * 0.68, r: 8, vx: 0, vy: 0 };
+    enemies = []; bullets = []; particles = [];
+    elapsed = 0;
+    running = false;
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
