@@ -216,11 +216,13 @@
       }
     }
 
-    function die() {
+    function die(reason = null) {
       running = false;
       burst(player.x, player.y, "#ff5e91", 50);
-      title.textContent = "CONSUMED";
-      message.innerHTML = `You lasted <strong>${elapsed.toFixed(2)} seconds</strong>.<br>The outcome was always the same.`;
+      title.textContent = reason || "CONSUMED";
+      message.innerHTML = reason
+        ? "Impossible movement detected.<br>Run ended by anti-cheat."
+        : `You lasted <strong>${elapsed.toFixed(2)} seconds</strong>.<br>The outcome was always the same.`;
       start.textContent = "TRY AGAIN";
       setTimeout(() => overlay.classList.remove("hidden"), 500);
     }
@@ -241,6 +243,8 @@
         let dy = (down ? 1 : 0) - (up ? 1 : 0);
         const len = Math.hypot(dx, dy) || 1;
         dx /= len; dy /= len;
+        const previousX = player.x;
+        const previousY = player.y;
         player.vx += dx * 1100 * dt;
         player.vy += dy * 1100 * dt;
         player.vx *= Math.pow(0.05, dt);
@@ -249,6 +253,13 @@
         player.y += player.vy * dt;
         player.x = Math.max(18, Math.min(W - 18, player.x));
         player.y = Math.max(18, Math.min(H - 18, player.y));
+        if (
+          Math.hypot(player.vx, player.vy) > 500 ||
+          Math.hypot(player.x - previousX, player.y - previousY) > 500 * dt + 6
+        ) {
+          die("CHEAT DETECTED");
+          return;
+        }
 
         shootTimer -= dt;
         if (mouse.down && shootTimer <= 0) {
