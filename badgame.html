@@ -366,6 +366,30 @@
         ctx.save();
         ctx.translate(e.x, e.y);
         ctx.rotate(e.phase);
+        const flap = Math.sin(elapsed * 12 + e.phase) * 2;
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = "#9c55ff";
+        ctx.fillStyle = "rgba(91, 48, 150, 0.8)";
+        ctx.strokeStyle = "#b77aff";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(-e.r * 0.3, -e.r * 0.25);
+        ctx.lineTo(-e.r * 1.5, -e.r * (1.3 + flap * 0.04));
+        ctx.lineTo(-e.r * 1.15, 0);
+        ctx.lineTo(-e.r * 1.5, e.r * (1.3 - flap * 0.04));
+        ctx.lineTo(-e.r * 0.3, e.r * 0.25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(e.r * 0.3, -e.r * 0.25);
+        ctx.lineTo(e.r * 1.5, -e.r * (1.3 - flap * 0.04));
+        ctx.lineTo(e.r * 1.15, 0);
+        ctx.lineTo(e.r * 1.5, e.r * (1.3 + flap * 0.04));
+        ctx.lineTo(e.r * 0.3, e.r * 0.25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
         ctx.shadowBlur = 14;
         ctx.shadowColor = "rgba(25, 18, 45, 0.9)";
         ctx.fillStyle = "#050507";
@@ -380,6 +404,17 @@
         }
         ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.restore();
+      }
+
+      if (player) {
+        const visionRadius = Math.max(W, H) * 0.72;
+        const vision = ctx.createRadialGradient(player.x, player.y, 45, player.x, player.y, visionRadius);
+        vision.addColorStop(0, "rgba(0, 0, 0, 0)");
+        vision.addColorStop(0.24, "rgba(0, 0, 0, 0.18)");
+        vision.addColorStop(0.56, "rgba(0, 0, 0, 0.72)");
+        vision.addColorStop(1, "rgba(0, 0, 0, 0.94)");
+        ctx.fillStyle = vision;
+        ctx.fillRect(0, 0, W, H);
       }
 
       if (player) {
