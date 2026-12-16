@@ -20,6 +20,8 @@
       width: 100vw;
       height: 100vh;
       image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      filter: contrast(1.12) saturate(0.92);
       cursor: crosshair;
     }
     #hud {
@@ -119,13 +121,14 @@
     const barFill = document.getElementById("barFill");
 
     let W = 0, H = 0, dpr = 1;
+    const PIXEL_SCALE = 0.15;
     function resize() {
       dpr = Math.min(devicePixelRatio || 1, 2);
       W = innerWidth;
       H = innerHeight;
-      canvas.width = W * dpr;
-      canvas.height = H * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      canvas.width = W * PIXEL_SCALE * dpr;
+      canvas.height = H * PIXEL_SCALE * dpr;
+      ctx.setTransform(PIXEL_SCALE * dpr, 0, 0, PIXEL_SCALE * dpr, 0, 0);
     }
     addEventListener("resize", resize);
     resize();
@@ -171,7 +174,7 @@
       if (side === 1) { x = W + 25; y = Math.random() * H; }
       if (side === 2) { x = Math.random() * W; y = -25; }
       if (side === 3) { x = Math.random() * W; y = H + 25; }
-      enemies.push({ x, y, r: 9 + Math.random() * 8, speed: 55 + elapsed * 1.5, hp: 3, phase: Math.random() * 6.28 });
+      enemies.push({ x, y, r: 9 + Math.random() * 8, speed: 78 + elapsed * 2.2, hp: 5, phase: Math.random() * 6.28 });
     }
 
     function burst(x, y, color, count = 12) {
@@ -206,10 +209,10 @@
         let dy = (down ? 1 : 0) - (up ? 1 : 0);
         const len = Math.hypot(dx, dy) || 1;
         dx /= len; dy /= len;
-        player.vx += dx * 720 * dt;
-        player.vy += dy * 720 * dt;
-        player.vx *= Math.pow(0.002, dt);
-        player.vy *= Math.pow(0.002, dt);
+        player.vx += dx * 1100 * dt;
+        player.vy += dy * 1100 * dt;
+        player.vx *= Math.pow(0.05, dt);
+        player.vy *= Math.pow(0.05, dt);
         player.x += player.vx * dt;
         player.y += player.vy * dt;
         player.x = Math.max(18, Math.min(W - 18, player.x));
@@ -222,9 +225,9 @@
           shootTimer = 0.1;
         }
 
-        if (Math.random() < dt * (0.7 + elapsed * 0.045)) spawnEnemy();
+        if (Math.random() < dt * (1.15 + elapsed * 0.08)) spawnEnemy();
 
-        const difficulty = 1 + elapsed * 0.08;
+        const difficulty = 1 + elapsed * 0.12;
         bullets.forEach(b => {
           b.x += b.vx * dt; b.y += b.vy * dt; b.life -= dt;
         });
@@ -260,7 +263,7 @@
             rings[i].angle += dt * (0.45 + i * 0.03);
             const x = player.x + Math.cos(rings[i].angle) * rings[i].radius;
             const y = player.y + Math.sin(rings[i].angle) * rings[i].radius;
-            if (Math.random() < 0.18) {
+            if (Math.random() < 0.28) {
               const a = Math.atan2(player.y - y, player.x - x);
               bullets.push({ x, y, vx: Math.cos(a) * 190, vy: Math.sin(a) * 190, r: 5, life: 3, enemy: true });
             }
@@ -308,7 +311,7 @@
       ctx.globalAlpha = 1;
 
       for (const b of bullets) {
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = 10;
         ctx.shadowColor = b.enemy ? "#ff3d80" : "#55e2ff";
         ctx.fillStyle = b.enemy ? "#ff3d80" : "#55e2ff";
         ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
@@ -319,10 +322,10 @@
         ctx.save();
         ctx.translate(e.x, e.y);
         ctx.rotate(e.phase);
-        ctx.shadowBlur = 18;
-        ctx.shadowColor = "#ff416f";
-        ctx.fillStyle = "#ff416f";
-        ctx.strokeStyle = "#ffd1dc";
+        ctx.shadowBlur = 14;
+        ctx.shadowColor = "rgba(25, 18, 45, 0.9)";
+        ctx.fillStyle = "#050507";
+        ctx.strokeStyle = "#1a1724";
         ctx.lineWidth = 2;
         ctx.beginPath();
         for (let i = 0; i < 8; i++) {
