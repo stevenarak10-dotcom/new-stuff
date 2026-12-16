@@ -24,6 +24,25 @@
       filter: contrast(1.12) saturate(0.92);
       cursor: crosshair;
     }
+    #killPictures {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .kill-picture {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      font: 42px/1 sans-serif;
+      filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.55));
+      animation: picture-pop 900ms ease-out forwards;
+    }
+    @keyframes picture-pop {
+      0% { opacity: 0; transform: translate(-50%, -35%) scale(0.3) rotate(-18deg); }
+      18% { opacity: 1; transform: translate(-50%, -65%) scale(1.2) rotate(8deg); }
+      70% { opacity: 1; transform: translate(-50%, -120%) scale(1) rotate(-5deg); }
+      100% { opacity: 0; transform: translate(-50%, -155%) scale(0.8) rotate(12deg); }
+    }
     #hud {
       position: fixed;
       inset: 18px 22px auto 22px;
@@ -95,6 +114,7 @@
 </head>
 <body>
   <canvas id="game"></canvas>
+  <div id="killPictures" aria-hidden="true"></div>
   <div id="hud">
     <div id="score">00.00</div>
     <div id="threat">VOID STATE<br><span id="level">PATTERN 01</span></div>
@@ -119,6 +139,18 @@
     const score = document.getElementById("score");
     const level = document.getElementById("level");
     const barFill = document.getElementById("barFill");
+    const killPictures = document.getElementById("killPictures");
+    const killPictureChoices = ["👾", "💀", "👁️", "🌀", "🦇", "🐙", "🌙", "⚡"];
+
+    function showKillPicture(x, y) {
+      const picture = document.createElement("span");
+      picture.className = "kill-picture";
+      picture.textContent = killPictureChoices[Math.floor(Math.random() * killPictureChoices.length)];
+      picture.style.left = `${x}px`;
+      picture.style.top = `${y}px`;
+      killPictures.appendChild(picture);
+      picture.addEventListener("animationend", () => picture.remove(), { once: true });
+    }
 
     let W = 0, H = 0, dpr = 1;
     const PIXEL_SCALE = 0.15;
@@ -251,6 +283,7 @@
               burst(e.x, e.y, "#75ddff", 4);
               if (e.hp <= 0) {
                 burst(e.x, e.y, "#ff5e91", 14);
+                showKillPicture(e.x, e.y);
                 enemies.splice(j, 1);
               }
               break;
