@@ -88,6 +88,11 @@
       box-shadow: 0 0 50px rgba(58, 217, 255, 0.18), inset 0 0 30px rgba(255, 94, 145, 0.04);
       text-align: center;
     }
+    #startPicture {
+      margin-bottom: 18px;
+      font: 64px/1 sans-serif;
+      filter: drop-shadow(0 0 14px rgba(85, 226, 255, 0.7));
+    }
     h1 {
       margin: 0 0 10px;
       font-size: clamp(34px, 7vw, 72px);
@@ -122,6 +127,7 @@
   <div id="bar"><div id="barFill"></div></div>
   <div id="overlay">
     <div class="card">
+      <div id="startPicture" aria-hidden="true"></div>
       <div class="tag">NO EXIT PROTOCOL</div>
       <h1 id="title">IMPOSSIBLE</h1>
       <p id="message">Move with WASD or arrow keys.<br>Hold the mouse to fire. You cannot win.</p>
@@ -141,6 +147,19 @@
     const barFill = document.getElementById("barFill");
     const killPictures = document.getElementById("killPictures");
     const killPictureChoices = ["👾", "💀", "👁️", "🌀", "🦇", "🐙", "🌙", "⚡"];
+    const startPicture = document.getElementById("startPicture");
+    let previousStartPicture = -1;
+
+    function showRandomStartPicture() {
+      let choice = Math.floor(Math.random() * killPictureChoices.length);
+      if (choice === previousStartPicture) {
+        choice = (choice + 1 + Math.floor(Math.random() * (killPictureChoices.length - 1))) % killPictureChoices.length;
+      }
+      previousStartPicture = choice;
+      startPicture.textContent = killPictureChoices[choice];
+    }
+
+    showRandomStartPicture();
 
     function showKillPicture(x, y) {
       const picture = document.createElement("span");
@@ -185,8 +204,9 @@
     }, { passive: true });
     addEventListener("touchend", () => mouse.down = false);
 
-    let player, enemies, bullets, particles, rings, running, elapsed, shootTimer;
+    let player, enemies, bullets, particles, rings, running, elapsed, shootTimer, stunTimer;
     function reset() {
+      showRandomStartPicture();
       player = { x: W * 0.5, y: H * 0.68, r: 8, vx: 0, vy: 0 };
       enemies = [];
       bullets = [];
@@ -194,6 +214,7 @@
       rings = [];
       elapsed = 0;
       shootTimer = 0;
+      stunTimer = 0;
       running = true;
       for (let i = 0; i < 5; i++) rings.push({ angle: i * Math.PI * 2 / 5, radius: 155 });
       overlay.classList.add("hidden");
@@ -206,7 +227,7 @@
       if (side === 1) { x = W + 25; y = Math.random() * H; }
       if (side === 2) { x = Math.random() * W; y = -25; }
       if (side === 3) { x = Math.random() * W; y = H + 25; }
-      enemies.push({ x, y, r: 9 + Math.random() * 8, speed: 78 + elapsed * 2.2, hp: 5, phase: Math.random() * 6.28 });
+      enemies.push({ x, y, r: 9 + Math.random() * 8, speed: 78 + elapsed * 2.2, hp: 5, phase: Math.random() * 6.28, fireTimer: 1.5 + Math.random() * 1.5 });
     }
 
     function burst(x, y, color, count = 12) {
@@ -235,12 +256,14 @@
       last = now;
       if (running) {
         elapsed += dt;
+        stunTimer = Math.max(0, stunTimer - dt);
+        const stunned = stunTimer > 0;
         const left = keys.has("a") || keys.has("arrowleft");
         const right = keys.has("d") || keys.has("arrowright");
         const up = keys.has("w") || keys.has("arrowup");
         const down = keys.has("s") || keys.has("arrowdown");
-        let dx = (right ? 1 : 0) - (left ? 1 : 0);
-        let dy = (down ? 1 : 0) - (up ? 1 : 0);
+        let dx = stunned ? 0 : (right ? 1 : 0) - (left ? 1 : 0);
+        let dy = stunned ? 0 : (down ? 1 : 0) - (up ? 1 : 0);
         const len = Math.hypot(dx, dy) || 1;
         dx /= len; dy /= len;
         const previousX = player.x;
@@ -262,9 +285,9 @@
         }
 
         shootTimer -= dt;
-        if (mouse.down && shootTimer <= 0) {
+        if (!stunned && mouse.down && shootTimer <= 0) {
           const a = Math.atan2(mouse.y - player.y, mouse.x - player.x);
-          bullets.push({ x: player.x + Math.cos(a) * 14, y: player.y + Math.sin(a) * 14, vx: Math.cos(a) * 580, vy: Math.sin(a) * 580, r: 3, life: 1.1 });
+          bullets.push({ x: player.x + Math.cos(a) * 14, y: player.y + Math.sin(a) * 14, vx: Math.cos(a) * 580, vy: Math.sin(a) * 580, r: 3, life: 1.1, damage: 1.05 });
           shootTimer = 0.1;
         }
 
@@ -282,6 +305,12 @@
           e.x += Math.cos(a) * e.speed * difficulty * dt;
           e.y += Math.sin(a) * e.speed * difficulty * dt;
           e.phase += dt;
+          e.fireTimer -= dt;
+          if (e.fireTimer <= 0) {
+            const shotAngle = Math.atan2(player.y - e.y, player.x - e.x);
+            bullets.push({ x: e.x, y: e.y, vx: Math.cos(shotAngle) * 230, vy: Math.sin(shotAngle) * 230, r: 4, life: 3.5, enemy: true });
+            e.fireTimer = 2.2 + Math.random() * 0.8;
+          }
         }
 
         for (let i = bullets.length - 1; i >= 0; i--) {
@@ -289,7 +318,7 @@
           for (let j = enemies.length - 1; j >= 0; j--) {
             const b = bullets[i], e = enemies[j];
             if (Math.hypot(b.x - e.x, b.y - e.y) < b.r + e.r) {
-              e.hp--;
+              e.hp -= b.damage;
               bullets.splice(i, 1);
               burst(e.x, e.y, "#75ddff", 4);
               if (e.hp <= 0) {
@@ -315,8 +344,15 @@
         }
 
         if (enemies.some(e => Math.hypot(e.x - player.x, e.y - player.y) < e.r + player.r)) die();
-        for (const b of bullets) {
-          if (b.enemy && Math.hypot(b.x - player.x, b.y - player.y) < b.r + player.r) die();
+        for (let i = bullets.length - 1; i >= 0; i--) {
+          const b = bullets[i];
+          if (b.enemy && Math.hypot(b.x - player.x, b.y - player.y) < b.r + player.r) {
+            stunTimer = 1;
+            player.vx = 0;
+            player.vy = 0;
+            bullets.splice(i, 1);
+            burst(player.x, player.y, "#ff5e91", 12);
+          }
         }
 
         particles.forEach(p => { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= 0.98; p.vy *= 0.98; p.life -= dt; });
@@ -421,6 +457,17 @@
         ctx.save();
         ctx.translate(player.x, player.y);
         ctx.rotate(Math.atan2(mouse.y - player.y, mouse.x - player.x));
+        if (stunTimer > 0) {
+          ctx.strokeStyle = "#ff5e91";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, 18, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = "#ff8aa8";
+          ctx.font = "10px Courier New";
+          ctx.textAlign = "center";
+          ctx.fillText("STUNNED", 0, -25);
+        }
         ctx.shadowBlur = 20;
         ctx.shadowColor = "#52ddff";
         ctx.fillStyle = "#dffaff";
